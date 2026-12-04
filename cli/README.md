@@ -25,6 +25,9 @@ Right now, the CLI focuses on authenticated puzzle input retrieval, solution sca
   - Prints to stdout by default, or saves to `-p` / `--file-path` (single-day) or `-o` / `--output-dir` (`--days`, writing `day{DD}.md` or `day{DD}.html` with `--raw`).
   - Supports `--part` (`0` = all unlocked, `1`, `2`), `--raw`, `--override-existing`, and `--delay` (default `500ms`).
   - > **AoC Copying Policy**: Avoid committing saved prompt files to public repositories; either read from stdout or save into a gitignored path / private submodule (such as `solutions/inputs/`).
+- **Submit Answers (`submit` / `sub`)**
+  - Posts answers to `https://adventofcode.com/{year}/day/{day}/answer` using `-p` / `--part` (`1` or `2`) and `-a` / `--answer` (or a positional argument).
+  - Parses the response `<article>` message and reports whether the answer was accepted, incorrect (including too high/low hints), rate-limited (with cooldown), or already completed, exiting non-zero unless accepted.
 - **Shell Autocompletion & Help (`completion`, `help`)**
   - Supports generating shell completion scripts for `bash`, `zsh`, `fish`, and `powershell` via Cobra's built-in `completion` command.
 
@@ -79,6 +82,10 @@ aoc prompt -y 2018 -d 18
 # Bulk save prompts (including unlocked Part 2) into the private inputs submodule
 AOC_SESSION="<your_session_cookie>" aoc prompt -y 2018 --days 18-25 -o ../solutions/inputs/2018
 
+# Submit an answer (via positional arg or -a/--answer)
+AOC_SESSION="<your_session_cookie>" aoc submit -y 2018 -d 18 -p 1 12345
+AOC_SESSION="<your_session_cookie>" aoc sub -y 2018 -d 18 -p 2 -a 67890
+
 # Or run directly without installing
 go run . download -s "<your_session_cookie>" -y 2018 --days 18-25 -o ../solutions/inputs/2018
 ```
@@ -89,5 +96,4 @@ Because the CLI already has Cobra + Viper wired up under `cmd/` and `internal/`,
 
 - **Config File Support**: Reading defaults (such as `session`) from a local `.aoc.yaml` config file via Viper.
 - **Raw Whitespace Mode**: Optionally preserving raw whitespace (`--raw`) instead of applying `strings.TrimSpace`.
-- **Answer Submission (`submit`)**: Posting answers to `https://adventofcode.com/{year}/day/{day}/answer` (`level=1|2`, `answer=...`) and reporting whether the answer was accepted, incorrect (too high/low), or rate-limited.
 - **Future Puzzle Guard**: Guarding against requesting unreleased future puzzles before midnight EST.
