@@ -10,4 +10,7 @@ const (
 	FlagOverrideExisting = "override-existing"
 	FlagDelay            = "delay"
 	FlagLanguage         = "language"
+	FlagPart             = "part"
+	FlagAnswer           = "answer"
+	FlagRaw              = "raw"
 )

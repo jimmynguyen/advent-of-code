@@ -22,8 +22,8 @@ func NewInitialize() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if year < 2015 || year > currentYear {
-				return errors.Errorf("invalid --year=%d. Valid range: [2015, %d]", year, currentYear)
+			if err := days.ValidateYear(year); err != nil {
+				return err
 			}
 
 			rawLang, err := cmd.Flags().GetString(consts.FlagLanguage)
@@ -69,21 +69,16 @@ func NewInitialize() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if day < days.MinDay || day > days.MaxDay {
-				return errors.Errorf("invalid --day=%d. Valid range: [%d, %d]", day, days.MinDay, days.MaxDay)
+			if err := days.ValidateDay(day); err != nil {
+				return err
 			}
 
 			return initialize.RunDay(year, day, opts)
 		},
 	}
 
-	defaultDay := 0
-	if time.Now().Month() == 12 {
-		defaultDay = time.Now().Day()
-	}
-
 	cmd.Flags().IntP(consts.FlagYear, "y", currentYear, "year")
-	cmd.Flags().IntP(consts.FlagDay, "d", defaultDay, "day")
+	cmd.Flags().IntP(consts.FlagDay, "d", days.DefaultDay(), "day")
 	cmd.Flags().String(consts.FlagDays, "", "comma-separated days or ranges to bulk initialize (e.g. 18-25 or 1-10,12-25)")
 	cmd.Flags().StringP(consts.FlagLanguage, "l", string(initialize.LanguagePython), "solution language (python, go)")
 	cmd.Flags().StringP(consts.FlagOutputDir, "o", "", "target year directory override (defaults to <repo>/solutions/<year>)")

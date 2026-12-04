@@ -3,7 +3,6 @@ package download
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-faster/errors"
+	"github.com/jimmynguyen/advent-of-code/cli/internal/aocclient"
 	"github.com/jimmynguyen/advent-of-code/cli/internal/consts"
 	"github.com/jimmynguyen/advent-of-code/cli/internal/days"
 	"github.com/spf13/viper"
@@ -102,49 +102,20 @@ func downloadDay(
 		return false, errors.Wrapf(err, "failed to check existing file: filePath=%s", filePath)
 	}
 
-	baseURL := strings.TrimRight(opts.BaseURL, "/")
-	if baseURL == "" {
-		baseURL = consts.AdventOfCodeURL
-	}
-
 	sessionCookie := opts.SessionCookie
 	if sessionCookie == "" {
 		sessionCookie = viper.GetString(consts.FlagSessionCookie)
 	}
 
-	client := opts.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+	client := aocclient.Client{
+		BaseURL:       opts.BaseURL,
+		SessionCookie: sessionCookie,
+		HTTPClient:    opts.HTTPClient,
 	}
 
-	url := fmt.Sprintf("%s/%d/day/%d/input", baseURL, year, day)
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	body, err := client.Get(ctx, fmt.Sprintf("/%d/day/%d/input", year, day))
 	if err != nil {
-		return false, errors.Wrapf(err, "failed to build request: url=%s", url)
-	}
-
-	request.AddCookie(&http.Cookie{
-		Name:     "session",
-		Value:    sessionCookie,
-		Domain:   ".adventofcode.com",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   true,
-	})
-
-	response, err := client.Do(request)
-	if err != nil {
-		return false, errors.Wrapf(err, "failed to download input: url=%s", url)
-	}
-	defer response.Body.Close()
-
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return false, errors.Wrapf(err, "failed to read response body: url=%s", url)
-	}
-
-	if response.StatusCode != http.StatusOK {
-		return false, errors.Errorf("failed to download input: status=%d, url=%s, response=%v", response.StatusCode, url, response)
+		return false, errors.Wrap(err, "failed to download input")
 	}
 
 	if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {

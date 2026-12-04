@@ -4,14 +4,42 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-faster/errors"
 )
 
 const (
-	MinDay = 1
-	MaxDay = 25
+	MinYear = 2015
+	MinDay  = 1
+	MaxDay  = 25
 )
+
+// DefaultDay returns the current day of the month during December, or 0 otherwise.
+func DefaultDay() int {
+	now := time.Now()
+	if now.Month() == 12 {
+		return now.Day()
+	}
+	return 0
+}
+
+// ValidateYear ensures year is within [MinYear, currentYear].
+func ValidateYear(year int) error {
+	currentYear := time.Now().Year()
+	if year < MinYear || year > currentYear {
+		return errors.Errorf("invalid --year=%d. Valid range: [%d, %d]", year, MinYear, currentYear)
+	}
+	return nil
+}
+
+// ValidateDay ensures day is within [MinDay, MaxDay].
+func ValidateDay(day int) error {
+	if day < MinDay || day > MaxDay {
+		return errors.Errorf("invalid --day=%d. Valid range: [%d, %d]", day, MinDay, MaxDay)
+	}
+	return nil
+}
 
 // Parse parses a comma-separated list of days or inclusive ranges (e.g. "18-25" or "1-10,12-25")
 // into a sorted, deduplicated slice of day numbers in [1, 25].

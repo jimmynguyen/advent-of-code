@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-faster/errors"
 	"github.com/jimmynguyen/advent-of-code/cli/internal/consts"
+	"github.com/jimmynguyen/advent-of-code/cli/internal/days"
 	"github.com/jimmynguyen/advent-of-code/cli/internal/download"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -31,8 +32,8 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			year := viper.GetInt(consts.FlagYear)
-			if year < 2015 || year > currentYear {
-				return errors.Errorf("invalid --year=%d. Valid range: [2015, %d]", year, currentYear)
+			if err := days.ValidateYear(year); err != nil {
+				return err
 			}
 
 			opts := baseOpts
@@ -54,7 +55,7 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 					return errors.New("--output-dir (-o) is required when using --days")
 				}
 
-				days, err := download.ParseDays(daysSpec)
+				daysList, err := download.ParseDays(daysSpec)
 				if err != nil {
 					return err
 				}
@@ -65,7 +66,7 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 				}
 				opts.Delay = delay
 
-				return download.RunBulk(cmd.Context(), year, days, outputDir, opts)
+				return download.RunBulk(cmd.Context(), year, daysList, outputDir, opts)
 			}
 
 			if cmd.Flags().Changed(consts.FlagOutputDir) || outputDir != "" {
@@ -73,8 +74,8 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 			}
 
 			day := viper.GetInt(consts.FlagDay)
-			if day < 1 || day > 25 {
-				return errors.Errorf("invalid --day=%d. Valid range: [1, 25]", day)
+			if err := days.ValidateDay(day); err != nil {
+				return err
 			}
 
 			if filePath == "" {
@@ -85,13 +86,8 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 		},
 	}
 
-	defaultDay := 0
-	if time.Now().Month() == 12 {
-		defaultDay = time.Now().Day()
-	}
-
 	cmd.Flags().IntP(consts.FlagYear, "y", currentYear, "year")
-	cmd.Flags().IntP(consts.FlagDay, "d", defaultDay, "day")
+	cmd.Flags().IntP(consts.FlagDay, "d", days.DefaultDay(), "day")
 	cmd.Flags().StringP(consts.FlagFilePath, "p", "", "input file path (single-day mode)")
 	cmd.Flags().String(consts.FlagDays, "", "comma-separated days or ranges to bulk download (e.g. 18-25 or 1-10,12-25)")
 	cmd.Flags().StringP(consts.FlagOutputDir, "o", "", "output directory for bulk download (writes day{DD}.txt)")
