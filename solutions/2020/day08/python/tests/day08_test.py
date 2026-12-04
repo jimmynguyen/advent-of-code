@@ -10,10 +10,10 @@ class TestDay08(unittest.TestCase):
         self.input = Day08().read_file(os.path.join(os.path.dirname(__file__), "day08.test.txt"))
 
     def test_part1(self):
-        self.assertEqual(Day08.solve_part1(self.input,5),127)
+        self.assertEqual(Day08.solve_part1(self.input),5)
 
     def test_part2(self):
-        self.assertEqual(Day08.solve_part2(self.input,5),62)
+        self.assertEqual(Day08.solve_part2(self.input),8)
 
 if __name__ == "__main__":
     unittest.main()
