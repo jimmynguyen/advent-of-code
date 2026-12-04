@@ -4,7 +4,7 @@ A Go CLI (built with [Cobra](https://github.com/spf13/cobra) and [Viper](https:/
 
 ## What Is Currently Feasible
 
-Right now, the CLI focuses on authenticated puzzle input retrieval and standard CLI ergonomics:
+Right now, the CLI focuses on authenticated puzzle input retrieval, solution scaffolding, and standard CLI ergonomics:
 
 - **Download Puzzle Inputs (`download` / `dl`)**
   - Fetches your personal puzzle input from `https://adventofcode.com/{year}/day/{day}/input` using your Advent of Code `session` cookie (`-s` / `--session` or `AOC_SESSION`).
@@ -14,6 +14,12 @@ Right now, the CLI focuses on authenticated puzzle input retrieval and standard 
   - Skips existing files by default before issuing any HTTP request; pass `--override-existing` to overwrite existing files.
   - Trims leading/trailing whitespace (`strings.TrimSpace`) and writes the input with `0644` permissions.
   - Returns an error if validation fails or the server returns a non-`200` HTTP status.
+- **Initialize Solution Folders (`initialize` / `init`)**
+  - Scaffolds per-day solution folders under `solutions/{year}/day{DD}/{language}/` (auto-discovering `solutions/` from any subdirectory inside the repo, or overriding via `-o` / `--output-dir`).
+  - Supports `--year` (`-y`), single `--day` (`-d`), bulk `--days`, and `--language` (`-l`, defaulting to `python`; supports `python`/`py` and `go`/`golang`).
+  - **Python layout**: `day{DD}/python/day{DD}.py`, `day{DD}/python/tests/day{DD}_test.py`, and `day{DD}/python/tests/day{DD}.test.txt`.
+  - **Go layout**: `day{DD}/go/day{DD}.go`, `day{DD}/go/day{DD}_test.go`, and `day{DD}/go/tests/day{DD}.test.txt`.
+  - Skips existing files by default unless `--override-existing` is passed.
 - **Shell Autocompletion & Help (`completion`, `help`)**
   - Supports generating shell completion scripts for `bash`, `zsh`, `fish`, and `powershell` via Cobra's built-in `completion` command.
 
@@ -56,6 +62,12 @@ aoc download -s "<your_session_cookie>" -y 2018 --days 18-25 -o ../solutions/inp
 # Bulk download using AOC_SESSION and overwrite existing files
 AOC_SESSION="<your_session_cookie>" aoc download -y 2018 --days 1-10,12-25 -o ../solutions/inputs/2018 --override-existing
 
+# Initialize a Python solution folder (default language is python)
+aoc init -y 2018 -d 18
+
+# Bulk initialize Go solution folders for days 18-25
+aoc init -y 2018 --days 18-25 -l go
+
 # Or run directly without installing
 go run . download -s "<your_session_cookie>" -y 2018 --days 18-25 -o ../solutions/inputs/2018
 ```
@@ -68,5 +80,4 @@ Because the CLI already has Cobra + Viper wired up under `cmd/` and `internal/`,
 - **Raw Whitespace Mode**: Optionally preserving raw whitespace (`--raw`) instead of applying `strings.TrimSpace`.
 - **Answer Submission (`submit`)**: Posting answers to `https://adventofcode.com/{year}/day/{day}/answer` (`level=1|2`, `answer=...`) and reporting whether the answer was accepted, incorrect (too high/low), or rate-limited.
 - **Puzzle Prompt Fetching**: Downloading `https://adventofcode.com/{year}/day/{day}` (authenticated so Part 2 is included once unlocked) and rendering or saving the problem statement.
-- **Solution Scaffolding (`new` / `init`)**: Generating boilerplate solution files under `solutions/{year}/day{day}.py` alongside downloading the matching input file.
 - **AoC Automation Etiquette**: Setting a descriptive `User-Agent` header (per Advent of Code's automation guidelines) and guarding against downloading unreleased future puzzles before midnight EST.

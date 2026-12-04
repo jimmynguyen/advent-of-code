@@ -17,6 +17,7 @@ func New() *cobra.Command {
 	}
 
 	cmd.AddCommand(NewDownload())
+	cmd.AddCommand(NewInitialize())
 
 	cmd.PersistentFlags().StringP(consts.FlagSessionCookie, "s", "", "session cookie (or set AOC_SESSION)")
 

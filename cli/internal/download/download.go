@@ -7,19 +7,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-faster/errors"
 	"github.com/jimmynguyen/advent-of-code/cli/internal/consts"
+	"github.com/jimmynguyen/advent-of-code/cli/internal/days"
 	"github.com/spf13/viper"
-)
-
-const (
-	minDay = 1
-	maxDay = 25
 )
 
 // Options configures single-day and bulk puzzle input downloads.
@@ -34,66 +28,7 @@ type Options struct {
 // ParseDays parses a comma-separated list of days or inclusive ranges (e.g. "18-25" or "1-10,12-25")
 // into a sorted, deduplicated slice of day numbers in [1, 25].
 func ParseDays(spec string) ([]int, error) {
-	trimmedSpec := strings.TrimSpace(spec)
-	if trimmedSpec == "" {
-		return nil, errors.New("days specification cannot be empty")
-	}
-
-	seen := make(map[int]struct{})
-	for _, token := range strings.Split(trimmedSpec, ",") {
-		part := strings.TrimSpace(token)
-		if part == "" {
-			return nil, errors.Errorf("invalid days specification %q: empty token", spec)
-		}
-
-		if strings.Contains(part, "-") {
-			bounds := strings.Split(part, "-")
-			if len(bounds) != 2 {
-				return nil, errors.Errorf("invalid day range %q", part)
-			}
-
-			start, err := parseDayNumber(strings.TrimSpace(bounds[0]))
-			if err != nil {
-				return nil, errors.Wrapf(err, "invalid range start in %q", part)
-			}
-			end, err := parseDayNumber(strings.TrimSpace(bounds[1]))
-			if err != nil {
-				return nil, errors.Wrapf(err, "invalid range end in %q", part)
-			}
-			if start > end {
-				return nil, errors.Errorf("invalid day range %q: start (%d) > end (%d)", part, start, end)
-			}
-
-			for d := start; d <= end; d++ {
-				seen[d] = struct{}{}
-			}
-			continue
-		}
-
-		day, err := parseDayNumber(part)
-		if err != nil {
-			return nil, err
-		}
-		seen[day] = struct{}{}
-	}
-
-	days := make([]int, 0, len(seen))
-	for d := range seen {
-		days = append(days, d)
-	}
-	sort.Ints(days)
-	return days, nil
-}
-
-func parseDayNumber(raw string) (int, error) {
-	day, err := strconv.Atoi(raw)
-	if err != nil {
-		return 0, errors.Wrapf(err, "invalid day %q", raw)
-	}
-	if day < minDay || day > maxDay {
-		return 0, errors.Errorf("invalid day=%d. Valid range: [%d, %d]", day, minDay, maxDay)
-	}
-	return day, nil
+	return days.Parse(spec)
 }
 
 // Run downloads a single day's input using global Viper configuration.

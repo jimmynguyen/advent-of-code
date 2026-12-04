@@ -9,4 +9,5 @@ const (
 	FlagOutputDir        = "output-dir"
 	FlagOverrideExisting = "override-existing"
 	FlagDelay            = "delay"
+	FlagLanguage         = "language"
 )
