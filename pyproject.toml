@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "advent-of-code"
+version = "0.1.0"
+description = "Advent of Code solutions and tooling"
+requires-python = ">=3.12"
+
+[tool.setuptools.packages.find]
+include = ["solutions*"]
