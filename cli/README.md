@@ -20,19 +20,24 @@ Right now, the CLI focuses on authenticated puzzle input retrieval, solution sca
   - **Python layout**: `day{DD}/python/day{DD}.py`, `day{DD}/python/tests/day{DD}_test.py`, and `day{DD}/python/tests/day{DD}.test.txt`.
   - **Go layout**: `day{DD}/go/day{DD}.go`, `day{DD}/go/day{DD}_test.go`, and `day{DD}/go/tests/day{DD}.test.txt`.
   - Skips existing files by default unless `--override-existing` is passed.
+- **Fetch Puzzle Prompts (`prompt` / `p`)**
+  - Fetches `https://adventofcode.com/{year}/day/{day}` (including Part 2 when authenticated via `-s` / `AOC_SESSION` and unlocked) and converts `<article class="day-desc">` to Markdown.
+  - Prints to stdout by default, or saves to `-p` / `--file-path` (single-day) or `-o` / `--output-dir` (`--days`, writing `day{DD}.md` or `day{DD}.html` with `--raw`).
+  - Supports `--part` (`0` = all unlocked, `1`, `2`), `--raw`, `--override-existing`, and `--delay` (default `500ms`).
+  - > **AoC Copying Policy**: Avoid committing saved prompt files to public repositories; either read from stdout or save into a gitignored path / private submodule (such as `solutions/inputs/`).
 - **Shell Autocompletion & Help (`completion`, `help`)**
   - Supports generating shell completion scripts for `bash`, `zsh`, `fish`, and `powershell` via Cobra's built-in `completion` command.
 
 ## Current Limitations & Caveats
 
-- **Whitespace Trimming**: `strings.TrimSpace` is applied to the downloaded body before saving, which removes trailing newlines (and any leading/trailing whitespace if a puzzle input relies on it).
-- **No Retries or Custom `User-Agent`**: Each non-skipped download issues a single HTTP `GET` request via `http.Client` without retries or setting an Advent of Code automation `User-Agent` header.
+- **Whitespace Trimming**: `strings.TrimSpace` is applied to downloaded inputs before saving, which removes trailing newlines (and any leading/trailing whitespace if a puzzle input relies on it).
+- **No Retries**: Each non-skipped HTTP request runs once via `http.Client` with a `30s` timeout and `User-Agent: github.com/jimmynguyen/advent-of-code`.
 
 ## Build & Usage
 
 ### Prerequisites
 
-- Go `1.23.3+` (see [`go.mod`](go.mod))
+- Go `1.26.0+` (see [`go.mod`](go.mod))
 - Optional (for `make lint`): `staticcheck`
 
 ### Building
@@ -68,6 +73,12 @@ aoc init -y 2018 -d 18
 # Bulk initialize Go solution folders for days 18-25
 aoc init -y 2018 --days 18-25 -l go
 
+# Fetch a puzzle prompt as Markdown to stdout
+aoc prompt -y 2018 -d 18
+
+# Bulk save prompts (including unlocked Part 2) into the private inputs submodule
+AOC_SESSION="<your_session_cookie>" aoc prompt -y 2018 --days 18-25 -o ../solutions/inputs/2018
+
 # Or run directly without installing
 go run . download -s "<your_session_cookie>" -y 2018 --days 18-25 -o ../solutions/inputs/2018
 ```
@@ -79,5 +90,4 @@ Because the CLI already has Cobra + Viper wired up under `cmd/` and `internal/`,
 - **Config File Support**: Reading defaults (such as `session`) from a local `.aoc.yaml` config file via Viper.
 - **Raw Whitespace Mode**: Optionally preserving raw whitespace (`--raw`) instead of applying `strings.TrimSpace`.
 - **Answer Submission (`submit`)**: Posting answers to `https://adventofcode.com/{year}/day/{day}/answer` (`level=1|2`, `answer=...`) and reporting whether the answer was accepted, incorrect (too high/low), or rate-limited.
-- **Puzzle Prompt Fetching**: Downloading `https://adventofcode.com/{year}/day/{day}` (authenticated so Part 2 is included once unlocked) and rendering or saving the problem statement.
-- **AoC Automation Etiquette**: Setting a descriptive `User-Agent` header (per Advent of Code's automation guidelines) and guarding against downloading unreleased future puzzles before midnight EST.
+- **Future Puzzle Guard**: Guarding against requesting unreleased future puzzles before midnight EST.
