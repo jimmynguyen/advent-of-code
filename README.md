@@ -35,11 +35,12 @@ git submodule update --init --recursive
 
 ### 2. Set Up the Python Environment
 
-Create and activate the Conda environment defined in [`environment.yml`](environment.yml):
+Create and activate the Conda environment defined in [`environment.yml`](environment.yml), then install the repository in editable mode so `solutions` is importable without `PYTHONPATH`:
 
 ```sh
 conda env create -f environment.yml
 conda activate advent-of-code
+pip install -e . --no-build-isolation
 ```
 
 ### 3. Build the Go CLI (Optional)
@@ -55,7 +56,7 @@ See [`cli/README.md`](cli/README.md) for CLI capabilities, flags, and usage exam
 
 ## Running Solutions
 
-Python solutions rely on `PYTHONPATH` including the repository root (so `from solutions.challenge import Challenge` resolves) and expect the current working directory to be `solutions/{year}/` (so `Challenge.solve_all()` detects the year and resolves `solutions/inputs/{year}/day{DD}.txt`).
+With the editable package installed, Python solutions resolve `solutions.challenge` and `solutions/inputs/{year}/day{DD}.txt` automatically without setting `PYTHONPATH`. Go solutions expect the working directory to be `solutions/{year}/` so relative input paths (`../inputs/{year}/day{DD}.txt`) resolve cleanly.
 
 - **Run all solutions across all years** (from the repository root):
 

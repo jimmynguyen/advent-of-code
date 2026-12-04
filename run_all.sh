@@ -5,17 +5,12 @@ run_all(){
   do
     i=$(printf %02d $i)
 
-    filename="day$i.py"
+    filename="day$i/python/day$i.py"
     if test -f "$filename"; then
-      PYTHONPATH=../..: python "$filename" &
+      python "$filename" &
     fi
 
-    filename="day$i/day$i.py"
-    if test -f "$filename"; then
-      PYTHONPATH=../..: python "$filename" &
-    fi
-
-    filename="day$i/day$i.go"
+    filename="day$i/go/day$i.go"
     if test -f "$filename"; then
       go run "$filename" &
     fi
