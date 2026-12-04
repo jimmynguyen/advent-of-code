@@ -1,11 +1,16 @@
 # https://adventofcode.com/2018/day/10
-from solutions.challenge import Challenge
-import re
-from PIL import Image
-import tempfile
-import pytesseract
-import matplotlib.pyplot as plt
 from datetime import datetime
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+
+import matplotlib.pyplot as plt
+from PIL import Image
+import pytesseract
+from solutions.challenge import Challenge
 
 
 ParsedChallengeInput = list[tuple[int,int,int,int]]
@@ -28,6 +33,13 @@ def run_ocr(
     if debug:
         plt.pause(0.5)
     plt.close(fig)
+
+    tessdata_dir = Path(sys.prefix, "share", "tessdata")
+    if "TESSDATA_PREFIX" not in os.environ and (tessdata_dir / "eng.traineddata").exists():
+        os.environ["TESSDATA_PREFIX"] = str(tessdata_dir)
+    tesseract_bin = Path(sys.prefix, "bin", "tesseract")
+    if shutil.which(pytesseract.pytesseract.tesseract_cmd) is None and tesseract_bin.exists():
+        pytesseract.pytesseract.tesseract_cmd = str(tesseract_bin)
 
     # psm 8 = treat the image as a single word
     text = pytesseract.image_to_string(Image.open(filename), config="--psm 8")
