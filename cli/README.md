@@ -7,20 +7,20 @@ A Go CLI (built with [Cobra](https://github.com/spf13/cobra) and [Viper](https:/
 Right now, the CLI focuses on authenticated puzzle input retrieval and standard CLI ergonomics:
 
 - **Download Puzzle Inputs (`download` / `dl`)**
-  - Fetches your personal puzzle input from `https://adventofcode.com/{year}/day/{day}/input` using your Advent of Code `session` cookie.
+  - Fetches your personal puzzle input from `https://adventofcode.com/{year}/day/{day}/input` using your Advent of Code `session` cookie (`-s` / `--session` or `AOC_SESSION`).
   - Validates `--year` (`-y`) in `[2015, currentYear]` (defaults to the current year).
-  - Validates `--day` (`-d`) in `[1, 25]` (defaults to the current day of the month during December, or `0` outside December so `--day` must be provided explicitly).
-  - Trims leading/trailing whitespace (`strings.TrimSpace`) and writes the input to `--file-path` (`-p`) with `0644` permissions.
+  - Supports **single-day mode** (`-d` / `--day` in `[1, 25]`, defaulting to the current day of the month during December, with `-p` / `--file-path`) and **bulk mode** (`--days` supporting comma-separated days/ranges like `18-25` or `1-10,12-25`, with `-o` / `--output-dir` writing `day{DD}.txt` files and `--delay` defaulting to `500ms` between HTTP requests).
+  - Automatically creates missing parent directories when writing output files.
+  - Skips existing files by default before issuing any HTTP request; pass `--override-existing` to overwrite existing files.
+  - Trims leading/trailing whitespace (`strings.TrimSpace`) and writes the input with `0644` permissions.
   - Returns an error if validation fails or the server returns a non-`200` HTTP status.
 - **Shell Autocompletion & Help (`completion`, `help`)**
   - Supports generating shell completion scripts for `bash`, `zsh`, `fish`, and `powershell` via Cobra's built-in `completion` command.
 
 ## Current Limitations & Caveats
 
-- **Required Flags vs. Environment Variables**: Although Viper is configured with the `AOC_` environment prefix (`AOC_SESSION`, etc.), `--session` (`-s`) and `--file-path` (`-p`) are marked required at the Cobra flag layer (`MarkPersistentFlagRequired` / `MarkFlagRequired`). As a result, `-s` / `--session` must still be passed on the command line rather than relying solely on `AOC_SESSION`.
-- **Parent Directories Must Exist**: `download` writes directly to `--file-path` via `os.WriteFile` and does not create missing parent directories.
 - **Whitespace Trimming**: `strings.TrimSpace` is applied to the downloaded body before saving, which removes trailing newlines (and any leading/trailing whitespace if a puzzle input relies on it).
-- **No Caching, Retries, or Custom `User-Agent`**: Each run issues a single HTTP `GET` request via `http.Client` without checking whether the output file already exists or setting an Advent of Code automation `User-Agent` header.
+- **No Retries or Custom `User-Agent`**: Each non-skipped download issues a single HTTP `GET` request via `http.Client` without retries or setting an Advent of Code automation `User-Agent` header.
 
 ## Build & Usage
 
@@ -50,16 +50,22 @@ aoc download -s "<your_session_cookie>" -y 2026 -d 2 -p ../solutions/inputs/2026
 # Using the 'dl' alias during December (defaults to current year and day)
 aoc dl -s "<your_session_cookie>" -p ../solutions/inputs/2026/day02.txt
 
+# Bulk download a range of days (skips existing files by default)
+aoc download -s "<your_session_cookie>" -y 2018 --days 18-25 -o ../solutions/inputs/2018
+
+# Bulk download using AOC_SESSION and overwrite existing files
+AOC_SESSION="<your_session_cookie>" aoc download -y 2018 --days 1-10,12-25 -o ../solutions/inputs/2018 --override-existing
+
 # Or run directly without installing
-go run . download -s "<your_session_cookie>" -y 2026 -d 2 -p ../solutions/inputs/2026/day02.txt
+go run . download -s "<your_session_cookie>" -y 2018 --days 18-25 -o ../solutions/inputs/2018
 ```
 
 ## What Else Is Feasible to Add
 
 Because the CLI already has Cobra + Viper wired up under `cmd/` and `internal/`, the following extensions are straightforward to support:
 
-- **True Environment Variable / Config File Support**: Moving required checks (`session`, `file-path`) into `PreRunE` / `RunE` via Viper so `AOC_SESSION` (or a config file) works without passing `-s` on every invocation.
-- **Safer File Handling & Caching**: Calling `os.MkdirAll` for parent directories, adding an `--overwrite` / `--force` flag (skipping download if the file already exists), and optionally preserving raw whitespace (`--raw`).
+- **Config File Support**: Reading defaults (such as `session`) from a local `.aoc.yaml` config file via Viper.
+- **Raw Whitespace Mode**: Optionally preserving raw whitespace (`--raw`) instead of applying `strings.TrimSpace`.
 - **Answer Submission (`submit`)**: Posting answers to `https://adventofcode.com/{year}/day/{day}/answer` (`level=1|2`, `answer=...`) and reporting whether the answer was accepted, incorrect (too high/low), or rate-limited.
 - **Puzzle Prompt Fetching**: Downloading `https://adventofcode.com/{year}/day/{day}` (authenticated so Part 2 is included once unlocked) and rendering or saving the problem statement.
 - **Solution Scaffolding (`new` / `init`)**: Generating boilerplate solution files under `solutions/{year}/day{day}.py` alongside downloading the matching input file.

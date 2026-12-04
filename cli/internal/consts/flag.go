@@ -1,8 +1,12 @@
 package consts
 
 const (
-	FlagSessionCookie = "session"
-	FlagYear          = "year"
-	FlagDay           = "day"
-	FlagFilePath      = "file-path"
+	FlagSessionCookie    = "session"
+	FlagYear             = "year"
+	FlagDay              = "day"
+	FlagFilePath         = "file-path"
+	FlagDays             = "days"
+	FlagOutputDir        = "output-dir"
+	FlagOverrideExisting = "override-existing"
+	FlagDelay            = "delay"
 )

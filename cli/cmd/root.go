@@ -18,8 +18,7 @@ func New() *cobra.Command {
 
 	cmd.AddCommand(NewDownload())
 
-	cmd.PersistentFlags().StringP(consts.FlagSessionCookie, "s", "", "session cookie")
-	cmd.MarkPersistentFlagRequired(consts.FlagSessionCookie)
+	cmd.PersistentFlags().StringP(consts.FlagSessionCookie, "s", "", "session cookie (or set AOC_SESSION)")
 
 	viper.BindPFlags(cmd.PersistentFlags())
 	viper.SetEnvPrefix("aoc")
