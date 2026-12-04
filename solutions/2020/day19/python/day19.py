@@ -45,25 +45,64 @@ class Day19(Challenge):
         return is_valid,_message
 
     @staticmethod
-    def solve(inputs,override_rules):
-        rules_map,messages = inputs
+    def _match_seq(rules_map, seq, message, pos):
+        positions = {pos}
+        for rule_num in seq:
+            next_positions = set()
+            for p in positions:
+                next_positions.update(Day19._match_rule(rules_map, rule_num, message, p))
+            positions = next_positions
+            if not positions:
+                break
+        return positions
+
+    @staticmethod
+    def _match_rule(rules_map, rule_number, message, pos):
+        if pos >= len(message):
+            return set()
+        results = set()
+        for option in rules_map[rule_number]:
+            if not isinstance(option, list):
+                if message[pos] == option:
+                    results.add(pos + 1)
+            else:
+                results.update(Day19._match_seq(rules_map, option, message, pos))
+        return results
+
+    @staticmethod
+    def solve(inputs, override_rules, soln_version: str = "optimized"):
+        rules_map, messages = inputs
         if override_rules is not None:
-            for rule_number,rule_options in override_rules.items():
-                rules_map[rule_number] = rule_options
-        num_valid = 0
-        for i,message in enumerate(messages):
-            any_valid,_message = Day19.validate_rule(rules_map,"0",message)
-            if any_valid and len(_message) == 0:
-                num_valid += 1
-        return num_valid
+            rules_map = {**rules_map, **override_rules}
+
+        match soln_version:
+            case "naive":
+                num_valid = 0
+                for message in messages:
+                    any_valid, _message = Day19.validate_rule(rules_map, "0", message)
+                    if any_valid and len(_message) == 0:
+                        num_valid += 1
+                return num_valid
+            case "optimized":
+                num_valid = 0
+                for message in messages:
+                    if len(message) in Day19._match_rule(rules_map, "0", message, 0):
+                        num_valid += 1
+                return num_valid
+            case _:
+                raise ValueError(f"Unsupported soln_version={soln_version}")
 
     @staticmethod
-    def solve_part1(input):
-        return Day19.solve(input,None)
+    def solve_part1(input, soln_version: str = "optimized"):
+        return Day19.solve(input, None, soln_version=soln_version)
 
     @staticmethod
-    def solve_part2(input):
-        return Day19.solve(input,{"8":[["42"],["42","8"]],"11":[["42","31"],["42","11","31"]]})
+    def solve_part2(input, soln_version: str = "optimized"):
+        return Day19.solve(
+            input,
+            {"8": [["42"], ["42", "8"]], "11": [["42", "31"], ["42", "11", "31"]]},
+            soln_version=soln_version,
+        )
 
 
 if __name__ == "__main__":
