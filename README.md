@@ -6,10 +6,10 @@ https://adventofcode.com/
 
 ```text
 .
-├── cli/                 # Go CLI (aoc) for downloading puzzle inputs (see cli/README.md)
+├── cli/                 # Go CLI (aoc) for inputs, prompts, solution scaffolding, and answer submission (see cli/README.md)
 ├── solutions/           # Yearly puzzle solutions in Python and Go, plus tests (see solutions/README.md)
 │   ├── challenge.py     # Shared Python base class for input loading & running parts 1 and 2
-│   └── inputs/          # Git submodule storing personal puzzle inputs per year (see solutions/inputs/README.md)
+│   └── inputs/          # Private git submodule storing personal puzzle inputs & prompts per year (see solutions/inputs/README.md)
 ├── .gitmodules          # Submodule configuration for solutions/inputs
 ├── environment.yml      # Conda environment specification (advent-of-code, Python 3.12)
 └── run_all.sh           # Runner script for executing solutions across all years or a single year
@@ -19,7 +19,7 @@ https://adventofcode.com/
 
 ### 1. Clone Repository & Submodules
 
-Puzzle inputs live in a separate repository (`git@github.com:jimmynguyen/advent-of-code-inputs.git`, configured in [`.gitmodules`](.gitmodules)) mounted at `solutions/inputs/`:
+Puzzle inputs and prompts live in a separate repository (`git@github.com:jimmynguyen/advent-of-code-inputs.git`, configured in [`.gitmodules`](.gitmodules)) mounted at `solutions/inputs/`:
 
 ```sh
 git clone --recurse-submodules <repo-url>
@@ -31,7 +31,7 @@ If you already cloned without `--recurse-submodules`:
 git submodule update --init --recursive
 ```
 
-> **Note:** Cloning `solutions/inputs` requires SSH access to `git@github.com:jimmynguyen/advent-of-code-inputs.git`. If you do not have access, you can create `solutions/inputs/{year}/` locally and populate `day{DD}.txt` files with your own inputs using the `aoc` CLI.
+> **Note:** Cloning `solutions/inputs` requires SSH access to `git@github.com:jimmynguyen/advent-of-code-inputs.git`. If you do not have access, you can create `solutions/inputs/{year}/` locally and populate `day{DD}.txt` / `day{DD}.md` files with your own inputs and prompts using the `aoc` CLI.
 
 ### 2. Set Up the Python Environment
 
