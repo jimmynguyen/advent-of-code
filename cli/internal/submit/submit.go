@@ -3,6 +3,7 @@ package submit
 import (
 	"bytes"
 	"context"
+	stderrors "errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,6 +15,10 @@ import (
 	"github.com/jimmynguyen/advent-of-code/cli/internal/aocclient"
 	"golang.org/x/net/html"
 )
+
+// ErrAlreadyCompleted indicates Advent of Code rejected the submission because
+// that puzzle level is already completed or not yet unlocked.
+var ErrAlreadyCompleted = stderrors.New("submission rejected (already completed or wrong level)")
 
 // Outcome represents the classified result returned by Advent of Code for a submission.
 type Outcome string
@@ -40,7 +45,7 @@ type Result struct {
 }
 
 // Run submits an answer for the given year, day, and part (1 or 2), parses the response
-// <article> message, prints the outcome, and returns nil only if the answer was accepted.
+// <article> message, and returns nil only if the answer was accepted.
 func Run(
 	ctx context.Context,
 	year int,
@@ -86,16 +91,12 @@ func Run(
 		color.Green("%s", res.Message)
 		return res, nil
 	case OutcomeRateLimited:
-		color.Yellow("%s", res.Message)
 		return res, errors.Errorf("submission rate-limited: %s", res.Message)
 	case OutcomeAlreadyCompleted:
-		color.Yellow("%s", res.Message)
-		return res, errors.Errorf("submission rejected (already completed or wrong level): %s", res.Message)
+		return res, fmt.Errorf("%w: %s", ErrAlreadyCompleted, res.Message)
 	case OutcomeIncorrect:
-		color.Red("%s", res.Message)
 		return res, errors.Errorf("incorrect answer: %s", res.Message)
 	default:
-		color.Red("%s", res.Message)
 		return res, errors.Errorf("unrecognized submission response: %s", res.Message)
 	}
 }

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	stderrors "errors"
 	"fmt"
 	"os"
 	"strings"
@@ -89,29 +90,33 @@ func newSubmitWithOptions(
 				return err
 			}
 
+			cmd.SilenceUsage = true
+
 			sessionCookie := viper.GetString(consts.FlagSessionCookie)
 			submitOpts := baseSubmitOpts
 			submitOpts.SessionCookie = sessionCookie
-
-			res, err := submit.Run(cmd.Context(), year, day, part, answer, submitOpts)
-			if err != nil {
-				return err
-			}
-			if res.Outcome != submit.OutcomeCorrect {
-				return nil
-			}
-
-			var repoRoot string
-			if cwd, cwdErr := os.Getwd(); cwdErr == nil {
-				if rootDir, rootErr := workspace.FindRepoRoot(cwd); rootErr == nil {
-					repoRoot = rootDir
-				}
-			}
 
 			promptOpts := basePromptOpts
 			promptOpts.SessionCookie = sessionCookie
 			if promptOpts.Writer == nil {
 				promptOpts.Writer = cmd.OutOrStdout()
+			}
+
+			repoRoot := findCurrentRepoRoot()
+
+			res, err := submit.Run(cmd.Context(), year, day, part, answer, submitOpts)
+			if err != nil {
+				if stderrors.Is(err, submit.ErrAlreadyCompleted) {
+					return handleAlreadyCompleted(
+						cmd, year, day, part, repoRoot,
+						fetchPrompt, runGit, autoYes,
+						promptOpts, basePublishOpts,
+					)
+				}
+				return err
+			}
+			if res.Outcome != submit.OutcomeCorrect {
+				return nil
 			}
 
 			switch part {
@@ -124,30 +129,7 @@ func newSubmitWithOptions(
 					}
 				}
 			case 2:
-				if repoRoot == "" {
-					return nil
-				}
-				if fetchPrompt {
-					promptOpts.Part = 0
-					promptOpts.OverrideExisting = true
-					promptPath := workspace.PromptFilePath(repoRoot, year, day, false)
-					if err := prompt.RunDay(cmd.Context(), year, day, promptPath, promptOpts); err != nil {
-						color.New(color.FgYellow).Fprintf(cmd.ErrOrStderr(), "Warning: failed saving completed prompt: %v\n", err)
-					}
-				}
-				if runGit {
-					pubOpts := basePublishOpts
-					if pubOpts.In == nil {
-						pubOpts.In = cmd.InOrStdin()
-					}
-					if pubOpts.Out == nil {
-						pubOpts.Out = cmd.OutOrStdout()
-					}
-					pubOpts.Yes = pubOpts.Yes || autoYes
-					if err := submit.PublishCompletedDay(cmd.Context(), repoRoot, year, day, pubOpts); err != nil {
-						color.New(color.FgYellow).Fprintf(cmd.ErrOrStderr(), "Warning: post-submit git step failed: %v\n", err)
-					}
-				}
+				completeDay(cmd, year, day, repoRoot, nil, fetchPrompt, runGit, autoYes, promptOpts, basePublishOpts)
 			}
 
 			return nil
@@ -164,4 +146,116 @@ func newSubmitWithOptions(
 	_ = cmd.MarkFlagRequired(consts.FlagPart)
 
 	return cmd
+}
+
+func findCurrentRepoRoot() string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	repoRoot, err := workspace.FindRepoRoot(cwd)
+	if err != nil {
+		return ""
+	}
+	return repoRoot
+}
+
+func handleAlreadyCompleted(
+	cmd *cobra.Command,
+	year int,
+	day int,
+	part int,
+	repoRoot string,
+	fetchPrompt bool,
+	runGit bool,
+	autoYes bool,
+	promptOpts prompt.Options,
+	basePublishOpts submit.PublishOptions,
+) error {
+	if !fetchPrompt {
+		return errors.Errorf("part %d for %d day %d was rejected (already completed or wrong level); pass --fetch-prompt to inspect puzzle status", part, year, day)
+	}
+
+	pageHTML, err := prompt.FetchPage(cmd.Context(), year, day, promptOpts)
+	if err != nil {
+		return errors.Wrap(err, "submission rejected (already completed or wrong level) and failed inspecting puzzle page")
+	}
+
+	status, err := prompt.InspectHTML(pageHTML)
+	if err != nil {
+		return errors.Wrap(err, "submission rejected (already completed or wrong level) and failed parsing puzzle page")
+	}
+
+	if status.BothComplete {
+		_, _ = fmt.Fprintln(promptOpts.Writer, color.YellowString("Both Part 1 and Part 2 for %d day %d are already completed.", year, day))
+		completeDay(cmd, year, day, repoRoot, pageHTML, true, runGit, autoYes, promptOpts, basePublishOpts)
+		return nil
+	}
+
+	if status.Part2Unlocked {
+		if part == 1 {
+			_, _ = fmt.Fprintln(promptOpts.Writer, color.YellowString("Part 1 for %d day %d is already completed. Showing Part 2:", year, day))
+			_, _ = fmt.Fprintln(promptOpts.Writer)
+			part2MD, err := prompt.ExtractArticles(pageHTML, 2, false)
+			if err != nil {
+				return errors.Wrap(err, "Part 1 is already completed, but failed rendering Part 2")
+			}
+			_, _ = fmt.Fprintln(promptOpts.Writer, part2MD)
+			_, _ = fmt.Fprintf(promptOpts.Writer, "\nNext: run `aoc submit -p 2 <answer>`\n")
+			return nil
+		}
+		return errors.Errorf("part %d for %d day %d was not accepted yet is not marked complete", part, year, day)
+	}
+
+	return errors.Errorf("part 1 for %d day %d must be solved before submitting part 2", year, day)
+}
+
+func completeDay(
+	cmd *cobra.Command,
+	year int,
+	day int,
+	repoRoot string,
+	cachedHTML []byte,
+	fetchPrompt bool,
+	runGit bool,
+	autoYes bool,
+	promptOpts prompt.Options,
+	basePublishOpts submit.PublishOptions,
+) {
+	if repoRoot == "" {
+		return
+	}
+
+	if fetchPrompt {
+		promptPath := workspace.PromptFilePath(repoRoot, year, day, false)
+		var saveErr error
+		if cachedHTML != nil {
+			var fullMD string
+			fullMD, saveErr = prompt.ExtractArticles(cachedHTML, 0, false)
+			if saveErr == nil {
+				saveErr = prompt.SaveMarkdown(fullMD, promptPath, year, day)
+			}
+		} else {
+			promptOpts.Part = 0
+			promptOpts.OverrideExisting = true
+			saveErr = prompt.RunDay(cmd.Context(), year, day, promptPath, promptOpts)
+		}
+		if saveErr != nil {
+			color.New(color.FgYellow).Fprintf(cmd.ErrOrStderr(), "Warning: failed saving completed prompt: %v\n", saveErr)
+		}
+	}
+
+	if runGit {
+		pubOpts := basePublishOpts
+		if pubOpts.In == nil {
+			pubOpts.In = cmd.InOrStdin()
+		}
+		if pubOpts.Out == nil {
+			pubOpts.Out = cmd.OutOrStdout()
+		}
+		pubOpts.Yes = pubOpts.Yes || autoYes
+		if err := submit.PublishCompletedDay(cmd.Context(), repoRoot, year, day, pubOpts); err != nil {
+			color.New(color.FgYellow).Fprintf(cmd.ErrOrStderr(), "Warning: post-submit git step failed: %v\n", err)
+		}
+	}
 }

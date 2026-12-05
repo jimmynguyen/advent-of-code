@@ -2,6 +2,7 @@ package submit
 
 import (
 	"context"
+	stderrors "errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -110,5 +111,14 @@ func TestRun(t *testing.T) {
 	}
 	if res.Outcome != OutcomeIncorrect {
 		t.Fatalf("Outcome = %q, want %q", res.Outcome, OutcomeIncorrect)
+	}
+
+	currentResp = `<article><p>You don't seem to be solving the right level. Did you already complete it?</p></article>`
+	res, err = Run(context.Background(), 2018, 18, 2, "12345", opts)
+	if !stderrors.Is(err, ErrAlreadyCompleted) {
+		t.Fatalf("expected ErrAlreadyCompleted, got %v", err)
+	}
+	if res.Outcome != OutcomeAlreadyCompleted {
+		t.Fatalf("Outcome = %q, want %q", res.Outcome, OutcomeAlreadyCompleted)
 	}
 }

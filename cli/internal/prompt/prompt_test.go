@@ -187,3 +187,52 @@ func TestRunBulk(t *testing.T) {
 		}
 	}
 }
+
+func TestInspectHTMLAndSaveMarkdown(t *testing.T) {
+	p1Only := []byte(`<main><article class="day-desc"><h2>--- Day 1 ---</h2><p>Part 1</p></article></main>`)
+	st1, err := InspectHTML(p1Only)
+	if err != nil {
+		t.Fatalf("InspectHTML p1Only: %v", err)
+	}
+	if st1.Part2Unlocked || st1.BothComplete {
+		t.Fatalf("unexpected status for p1Only: %+v", st1)
+	}
+
+	p2Open := []byte(`<main>
+		<article class="day-desc"><h2>--- Day 1 ---</h2><p>Part 1</p></article>
+		<article class="day-desc"><h2 id="part2">--- Part Two ---</h2><p>Part 2</p></article>
+	</main>`)
+	st2, err := InspectHTML(p2Open)
+	if err != nil {
+		t.Fatalf("InspectHTML p2Open: %v", err)
+	}
+	if !st2.Part2Unlocked || st2.BothComplete {
+		t.Fatalf("unexpected status for p2Open: %+v", st2)
+	}
+
+	bothDone := []byte(`<main>
+		<article class="day-desc"><h2>--- Day 1 ---</h2><p>Part 1</p></article>
+		<article class="day-desc"><h2 id="part2">--- Part Two ---</h2><p>Part 2</p></article>
+		<p class="day-success">Both parts of this puzzle are complete! They provide two gold stars: **</p>
+	</main>`)
+	st3, err := InspectHTML(bothDone)
+	if err != nil {
+		t.Fatalf("InspectHTML bothDone: %v", err)
+	}
+	if !st3.Part2Unlocked || !st3.BothComplete {
+		t.Fatalf("unexpected status for bothDone: %+v", st3)
+	}
+
+	target := filepath.Join(t.TempDir(), "2018", "day18.md")
+	if err := SaveMarkdown("## --- Day 18 ---", target, 2018, 18); err != nil {
+		t.Fatalf("SaveMarkdown failed: %v", err)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("reading saved markdown: %v", err)
+	}
+	if string(got) != "## --- Day 18 ---\n" {
+		t.Fatalf("got %q", string(got))
+	}
+}
+

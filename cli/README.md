@@ -27,8 +27,8 @@ Right now, the CLI streamlines the full puzzle-solving loop inside the repositor
   - > **AoC Copying Policy**: Avoid committing saved prompt files to public repositories; either read from stdout or save into a gitignored path / private submodule (such as `solutions/inputs/`).
 - **Submit Answers (`submit` / `sub`)**
   - Posts answers to `https://adventofcode.com/{year}/day/{day}/answer` using `-p` / `--part` (`1` or `2`) and `-a` / `--answer` (or a positional argument).
-  - Parses `<article>` feedback (accepted, incorrect with high/low hints, rate-limited, or already completed) and exits non-zero unless accepted.
-  - On accepted **`-p 1`**, automatically renders the newly unlocked **Part 2** Markdown to stdout.
+  - Parses `<article>` feedback (accepted, incorrect with high/low hints, rate-limited, or already completed) and exits non-zero on rejected/unsolved submissions.
+  - On accepted **`-p 1`**, automatically renders the newly unlocked **Part 2** Markdown to stdout. If Part 1 was already completed (with `--fetch-prompt`), prints Part 2 (when unlocked) or runs the completed-day prompt save/git step (when both parts are already done) and exits `0`; fails cleanly if `-p 2` is run before Part 1 is solved.
   - On accepted **`-p 2`** inside the repository, automatically saves the complete Part 1 + Part 2 `day{DD}.md` to `solutions/inputs/{year}/`, commits and pushes the day's files in `solutions/inputs/`, and prompts `[y/N]` before staging, committing (`feat: complete {year} day{DD} challenge`), and pushing `solutions/{year}/day{DD}/` + `solutions/inputs` in the parent repo (`--yes` auto-confirms; `--fetch-prompt=false` / `--git=false` disable the post-submit hooks).
 - **Shell Autocompletion & Help (`completion`, `help`)**
   - Supports generating shell completion scripts for `bash`, `zsh`, `fish`, and `powershell` via Cobra's built-in `completion` command.

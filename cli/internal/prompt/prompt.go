@@ -82,6 +82,44 @@ func RunBulk(
 	return nil
 }
 
+// DayStatus describes unlocked and completion state inspected from a puzzle page.
+type DayStatus struct {
+	Part2Unlocked bool
+	BothComplete  bool
+}
+
+// FetchPage fetches the raw HTML for an Advent of Code puzzle page.
+func FetchPage(ctx context.Context, year int, day int, opts Options) ([]byte, error) {
+	client := aocclient.Client{
+		BaseURL:       opts.BaseURL,
+		SessionCookie: opts.SessionCookie,
+		HTTPClient:    opts.HTTPClient,
+	}
+
+	pageHTML, err := client.Get(ctx, fmt.Sprintf("/%d/day/%d", year, day))
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to fetch puzzle prompt")
+	}
+	return pageHTML, nil
+}
+
+// InspectHTML parses a puzzle page and reports whether Part 2 is unlocked and whether both parts are complete.
+func InspectHTML(pageHTML []byte) (DayStatus, error) {
+	articles, err := parseArticles(pageHTML)
+	if err != nil {
+		return DayStatus{}, err
+	}
+	return DayStatus{
+		Part2Unlocked: len(articles) >= 2,
+		BothComplete:  strings.Contains(string(pageHTML), "Both parts of this puzzle are complete!"),
+	}, nil
+}
+
+// SaveMarkdown writes pre-rendered prompt content to filePath.
+func SaveMarkdown(content string, filePath string, year int, day int) error {
+	return writePromptFile(filePath, year, day, content)
+}
+
 func fetchDay(
 	ctx context.Context,
 	year int,
@@ -107,15 +145,9 @@ func fetchDay(
 		}
 	}
 
-	client := aocclient.Client{
-		BaseURL:       opts.BaseURL,
-		SessionCookie: opts.SessionCookie,
-		HTTPClient:    opts.HTTPClient,
-	}
-
-	pageHTML, err := client.Get(ctx, fmt.Sprintf("/%d/day/%d", year, day))
+	pageHTML, err := FetchPage(ctx, year, day, opts)
 	if err != nil {
-		return false, errors.Wrap(err, "failed to fetch puzzle prompt")
+		return false, err
 	}
 
 	rendered, err := ExtractArticles(pageHTML, opts.Part, opts.Raw)
@@ -134,28 +166,29 @@ func fetchDay(
 		return true, nil
 	}
 
-	if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
-		return false, errors.Wrapf(err, "failed to create parent directory: filePath=%s", filePath)
+	if err := writePromptFile(filePath, year, day, rendered); err != nil {
+		return false, err
 	}
-
-	if err := os.WriteFile(filePath, []byte(rendered+"\n"), 0644); err != nil {
-		return false, errors.Wrapf(err, "failed to write prompt to file: filePath=%s", filePath)
-	}
-
-	fmt.Printf("Successfully saved prompt for year=%d, day=%d to %s\n", year, day, filePath)
 	return true, nil
 }
 
-// ExtractArticles parses <article class="day-desc"> nodes from an Advent of Code puzzle page
-// and renders the requested part(s) as Markdown or raw HTML.
-func ExtractArticles(pageHTML []byte, part int, raw bool) (string, error) {
-	if part < 0 || part > 2 {
-		return "", errors.Errorf("invalid --part=%d. Valid values: 0 (all), 1, 2", part)
+func writePromptFile(filePath string, year int, day int, rendered string) error {
+	if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
+		return errors.Wrapf(err, "failed to create parent directory: filePath=%s", filePath)
 	}
 
+	if err := os.WriteFile(filePath, []byte(rendered+"\n"), 0644); err != nil {
+		return errors.Wrapf(err, "failed to write prompt to file: filePath=%s", filePath)
+	}
+
+	fmt.Printf("Successfully saved prompt for year=%d, day=%d to %s\n", year, day, filePath)
+	return nil
+}
+
+func parseArticles(pageHTML []byte) ([]*html.Node, error) {
 	doc, err := html.Parse(bytes.NewReader(pageHTML))
 	if err != nil {
-		return "", errors.Wrap(err, "failed to parse puzzle HTML")
+		return nil, errors.Wrap(err, "failed to parse puzzle HTML")
 	}
 
 	var articles []*html.Node
@@ -172,7 +205,21 @@ func ExtractArticles(pageHTML []byte, part int, raw bool) (string, error) {
 	walk(doc)
 
 	if len(articles) == 0 {
-		return "", errors.New("no puzzle description found in response")
+		return nil, errors.New("no puzzle description found in response")
+	}
+	return articles, nil
+}
+
+// ExtractArticles parses <article class="day-desc"> nodes from an Advent of Code puzzle page
+// and renders the requested part(s) as Markdown or raw HTML.
+func ExtractArticles(pageHTML []byte, part int, raw bool) (string, error) {
+	if part < 0 || part > 2 {
+		return "", errors.Errorf("invalid --part=%d. Valid values: 0 (all), 1, 2", part)
+	}
+
+	articles, err := parseArticles(pageHTML)
+	if err != nil {
+		return "", err
 	}
 
 	var selected []*html.Node

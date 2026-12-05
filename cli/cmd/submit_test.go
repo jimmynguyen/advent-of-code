@@ -236,3 +236,100 @@ func TestSubmitCommandPart1ShowsPart2AndPart2SavesAndPublishes(t *testing.T) {
 		t.Fatalf("unexpected parent bare commit: %q", got)
 	}
 }
+
+func TestSubmitCommandAlreadyCompleted(t *testing.T) {
+	t.Setenv("GIT_AUTHOR_NAME", "Test User")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "Test User")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
+
+	var pageHTML string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/2018/day/18/answer":
+			_, _ = w.Write([]byte(`<article><p>You don't seem to be solving the right level. Did you already complete it?</p></article>`))
+		case "/2018/day/18":
+			_, _ = w.Write([]byte(pageHTML))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	t.Setenv("AOC_SESSION", "env-secret")
+
+	// 1. -p 1 when Part 1 is already solved and Part 2 is unlocked -> prints Part 2 & exits nil.
+	t.Chdir(t.TempDir())
+	pageHTML = `
+		<article class="day-desc"><h2>--- Day 18 ---</h2><p>Part 1</p></article>
+		<article class="day-desc"><h2 id="part2">--- Part Two ---</h2><p>Unlocked Part 2.</p></article>
+	`
+	var out1 bytes.Buffer
+	root1 := setupTestRootCmd(t, newSubmitWithOptions(
+		submit.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		prompt.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		submit.PublishOptions{},
+	))
+	root1.SetOut(&out1)
+	root1.SetArgs([]string{"submit", "-y", "2018", "-d", "18", "-p", "1", "111"})
+	if err := root1.Execute(); err != nil {
+		t.Fatalf("expected nil on already-completed part 1 with part 2 unlocked, got: %v", err)
+	}
+	if !strings.Contains(out1.String(), "Unlocked Part 2.") || !strings.Contains(out1.String(), "aoc submit -p 2") {
+		t.Fatalf("expected Part 2 & next-step hint in output, got:\n%s", out1.String())
+	}
+
+	// 2. -p 2 when Part 1 is NOT solved yet -> fails cleanly with SilenceUsage=true and helpful error.
+	pageHTML = `<article class="day-desc"><h2>--- Day 18 ---</h2><p>Part 1</p></article>`
+	var out2 bytes.Buffer
+	subCmd2 := newSubmitWithOptions(
+		submit.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		prompt.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		submit.PublishOptions{},
+	)
+	root2 := setupTestRootCmd(t, subCmd2)
+	root2.SetOut(&out2)
+	root2.SetArgs([]string{"submit", "-y", "2018", "-d", "18", "-p", "2", "222"})
+	err := root2.Execute()
+	if err == nil || !strings.Contains(err.Error(), "part 1 for 2018 day 18 must be solved before submitting part 2") {
+		t.Fatalf("expected part 1 required error, got: %v", err)
+	}
+	if !subCmd2.SilenceUsage {
+		t.Fatal("expected SilenceUsage to be true on runtime rejection")
+	}
+	if strings.Contains(out2.String(), "Usage:") {
+		t.Fatalf("unexpected Usage output on runtime rejection:\n%s", out2.String())
+	}
+
+	// 3. -p 1 when both parts are already complete inside a repo -> saves day18.md and exits nil.
+	repoRoot := createFakeRepoDir(t)
+	dayDir := filepath.Join(repoRoot, "solutions", "2018", "day18", "python")
+	if err := os.MkdirAll(dayDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dayDir)
+	pageHTML = `
+		<article class="day-desc"><h2>--- Day 18 ---</h2><p>Part 1</p></article>
+		<article class="day-desc"><h2 id="part2">--- Part Two ---</h2><p>Part 2</p></article>
+		<p class="day-success">Both parts of this puzzle are complete! They provide two gold stars: **</p>
+	`
+	var out3 bytes.Buffer
+	root3 := setupTestRootCmd(t, newSubmitWithOptions(
+		submit.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		prompt.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		submit.PublishOptions{},
+	))
+	root3.SetOut(&out3)
+	root3.SetArgs([]string{"submit", "-p", "1", "--git=false", "111"})
+	if err := root3.Execute(); err != nil {
+		t.Fatalf("expected nil when both parts already complete, got: %v", err)
+	}
+	saved, err := os.ReadFile(filepath.Join(repoRoot, "solutions", "inputs", "2018", "day18.md"))
+	if err != nil {
+		t.Fatalf("expected day18.md saved when both parts complete: %v", err)
+	}
+	if !strings.Contains(string(saved), "Part 1") || !strings.Contains(string(saved), "Part 2") {
+		t.Fatalf("unexpected saved prompt:\n%s", string(saved))
+	}
+}
+
