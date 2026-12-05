@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/go-faster/errors"
@@ -18,31 +20,53 @@ func NewDownload() *cobra.Command {
 }
 
 func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
-	currentYear := time.Now().Year()
+	defaultYear, defaultDay := defaultYearAndDay()
 
 	cmd := &cobra.Command{
 		Use:     "download",
 		Aliases: []string{"dl"},
 		Short:   "Download inputs from https://adventofcode.com/{year}/day/{day}/input",
 		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if viper.GetString(consts.FlagSessionCookie) == "" {
-				return errors.Errorf("required flag %q (or AOC_SESSION) not set", consts.FlagSessionCookie)
-			}
-			return nil
+			return requireSessionCookie()
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			year := viper.GetInt(consts.FlagYear)
+			year, err := cmd.Flags().GetInt(consts.FlagYear)
+			if err != nil {
+				return err
+			}
 			if err := days.ValidateYear(year); err != nil {
+				return err
+			}
+
+			overrideExisting, err := cmd.Flags().GetBool(consts.FlagOverrideExisting)
+			if err != nil {
+				return err
+			}
+			raw, err := cmd.Flags().GetBool(consts.FlagRaw)
+			if err != nil {
+				return err
+			}
+			daysSpec, err := cmd.Flags().GetString(consts.FlagDays)
+			if err != nil {
+				return err
+			}
+			outputDir, err := cmd.Flags().GetString(consts.FlagOutputDir)
+			if err != nil {
+				return err
+			}
+			filePath, err := cmd.Flags().GetString(consts.FlagFilePath)
+			if err != nil {
+				return err
+			}
+			delay, err := cmd.Flags().GetDuration(consts.FlagDelay)
+			if err != nil {
 				return err
 			}
 
 			opts := baseOpts
 			opts.SessionCookie = viper.GetString(consts.FlagSessionCookie)
-			opts.OverrideExisting = viper.GetBool(consts.FlagOverrideExisting)
-
-			daysSpec := viper.GetString(consts.FlagDays)
-			outputDir := viper.GetString(consts.FlagOutputDir)
-			filePath := viper.GetString(consts.FlagFilePath)
+			opts.OverrideExisting = overrideExisting
+			opts.Raw = raw
 
 			if cmd.Flags().Changed(consts.FlagDays) || daysSpec != "" {
 				if cmd.Flags().Changed(consts.FlagDay) {
@@ -52,15 +76,17 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 					return errors.New("cannot specify both --days and --file-path")
 				}
 				if outputDir == "" {
-					return errors.New("--output-dir (-o) is required when using --days")
+					resolvedDir, err := resolveRepoInputsDir(year)
+					if err != nil {
+						return errors.New("--output-dir (-o) is required when using --days outside repository")
+					}
+					outputDir = resolvedDir
 				}
 
 				daysList, err := download.ParseDays(daysSpec)
 				if err != nil {
 					return err
 				}
-
-				delay := viper.GetDuration(consts.FlagDelay)
 				if delay < 0 {
 					return errors.Errorf("invalid --delay=%s: must be non-negative", delay)
 				}
@@ -73,28 +99,34 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 				return errors.New("cannot specify --output-dir without --days")
 			}
 
-			day := viper.GetInt(consts.FlagDay)
+			day, err := cmd.Flags().GetInt(consts.FlagDay)
+			if err != nil {
+				return err
+			}
 			if err := days.ValidateDay(day); err != nil {
 				return err
 			}
 
 			if filePath == "" {
-				return errors.New("--file-path (-p) is required for single-day download")
+				resolvedDir, err := resolveRepoInputsDir(year)
+				if err != nil {
+					return errors.New("--file-path (-p) is required for single-day download outside repository")
+				}
+				filePath = filepath.Join(resolvedDir, fmt.Sprintf("day%02d.txt", day))
 			}
 
 			return download.RunDay(cmd.Context(), year, day, filePath, opts)
 		},
 	}
 
-	cmd.Flags().IntP(consts.FlagYear, "y", currentYear, "year")
-	cmd.Flags().IntP(consts.FlagDay, "d", days.DefaultDay(), "day")
-	cmd.Flags().StringP(consts.FlagFilePath, "p", "", "input file path (single-day mode)")
+	cmd.Flags().IntP(consts.FlagYear, "y", defaultYear, "year")
+	cmd.Flags().IntP(consts.FlagDay, "d", defaultDay, "day")
+	cmd.Flags().StringP(consts.FlagFilePath, "p", "", "input file path (defaults to <repo>/solutions/inputs/{year}/day{DD}.txt)")
 	cmd.Flags().String(consts.FlagDays, "", "comma-separated days or ranges to bulk download (e.g. 18-25 or 1-10,12-25)")
-	cmd.Flags().StringP(consts.FlagOutputDir, "o", "", "output directory for bulk download (writes day{DD}.txt)")
+	cmd.Flags().StringP(consts.FlagOutputDir, "o", "", "output directory for bulk download (defaults to <repo>/solutions/inputs/{year})")
 	cmd.Flags().Bool(consts.FlagOverrideExisting, false, "overwrite existing input files instead of skipping")
+	cmd.Flags().Bool(consts.FlagRaw, false, "preserve exact response bytes without trimming trailing newlines")
 	cmd.Flags().Duration(consts.FlagDelay, defaultBulkDelay, "delay between consecutive requests in bulk mode")
-
-	viper.BindPFlags(cmd.Flags())
 
 	return cmd
 }

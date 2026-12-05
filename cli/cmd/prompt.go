@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"time"
-
 	"github.com/go-faster/errors"
 	"github.com/jimmynguyen/advent-of-code/cli/internal/consts"
 	"github.com/jimmynguyen/advent-of-code/cli/internal/days"
@@ -16,7 +14,7 @@ func NewPrompt() *cobra.Command {
 }
 
 func newPromptWithOptions(baseOpts prompt.Options) *cobra.Command {
-	currentYear := time.Now().Year()
+	defaultYear, defaultDay := defaultYearAndDay()
 
 	cmd := &cobra.Command{
 		Use:     "prompt",
@@ -40,6 +38,10 @@ func newPromptWithOptions(baseOpts prompt.Options) *cobra.Command {
 			}
 
 			raw, err := cmd.Flags().GetBool(consts.FlagRaw)
+			if err != nil {
+				return err
+			}
+			save, err := cmd.Flags().GetBool(consts.FlagSave)
 			if err != nil {
 				return err
 			}
@@ -71,7 +73,7 @@ func newPromptWithOptions(baseOpts prompt.Options) *cobra.Command {
 			opts.OverrideExisting = overrideExisting
 
 			if part == 2 && opts.SessionCookie == "" {
-				return errors.New("--part=2 requires a session cookie (-s or AOC_SESSION)")
+				return errors.New("--part=2 requires a session cookie (-s, AOC_SESSION, or .aoc.yaml)")
 			}
 
 			if cmd.Flags().Changed(consts.FlagDays) || daysSpec != "" {
@@ -81,8 +83,17 @@ func newPromptWithOptions(baseOpts prompt.Options) *cobra.Command {
 				if cmd.Flags().Changed(consts.FlagFilePath) || filePath != "" {
 					return errors.New("cannot specify both --days and --file-path")
 				}
-				if outputDir == "" {
-					return errors.New("--output-dir (-o) is required when using --days")
+				if save && (cmd.Flags().Changed(consts.FlagOutputDir) || outputDir != "") {
+					return errors.New("cannot specify both --output-dir and --save")
+				}
+				if save {
+					resolvedDir, err := resolveRepoInputsDir(year)
+					if err != nil {
+						return errors.New("--save requires running inside the repository to locate solutions/inputs/")
+					}
+					outputDir = resolvedDir
+				} else if outputDir == "" {
+					return errors.New("--output-dir (-o) or --save is required when using --days")
 				}
 				if delay < 0 {
 					return errors.Errorf("invalid --delay=%s: must be non-negative", delay)
@@ -99,6 +110,9 @@ func newPromptWithOptions(baseOpts prompt.Options) *cobra.Command {
 			if cmd.Flags().Changed(consts.FlagOutputDir) || outputDir != "" {
 				return errors.New("cannot specify --output-dir without --days")
 			}
+			if save && (cmd.Flags().Changed(consts.FlagFilePath) || filePath != "") {
+				return errors.New("cannot specify both --file-path and --save")
+			}
 
 			day, err := cmd.Flags().GetInt(consts.FlagDay)
 			if err != nil {
@@ -108,15 +122,24 @@ func newPromptWithOptions(baseOpts prompt.Options) *cobra.Command {
 				return err
 			}
 
+			if save {
+				resolvedFile, err := resolveRepoPromptFile(year, day, raw)
+				if err != nil {
+					return errors.New("--save requires running inside the repository to locate solutions/inputs/")
+				}
+				filePath = resolvedFile
+			}
+
 			return prompt.RunDay(cmd.Context(), year, day, filePath, opts)
 		},
 	}
 
-	cmd.Flags().IntP(consts.FlagYear, "y", currentYear, "year")
-	cmd.Flags().IntP(consts.FlagDay, "d", days.DefaultDay(), "day")
+	cmd.Flags().IntP(consts.FlagYear, "y", defaultYear, "year")
+	cmd.Flags().IntP(consts.FlagDay, "d", defaultDay, "day")
 	cmd.Flags().String(consts.FlagDays, "", "comma-separated days or ranges to bulk fetch (e.g. 18-25)")
 	cmd.Flags().StringP(consts.FlagFilePath, "p", "", "output file path (prints to stdout when omitted)")
 	cmd.Flags().StringP(consts.FlagOutputDir, "o", "", "output directory for bulk fetch (writes day{DD}.md)")
+	cmd.Flags().Bool(consts.FlagSave, false, "save prompt to <repo>/solutions/inputs/{year}/day{DD}.md")
 	cmd.Flags().Int(consts.FlagPart, 0, "puzzle part to render: 0 (all unlocked), 1, or 2")
 	cmd.Flags().Bool(consts.FlagRaw, false, "output raw HTML instead of Markdown")
 	cmd.Flags().Bool(consts.FlagOverrideExisting, false, "overwrite existing prompt files instead of skipping")

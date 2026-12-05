@@ -4,36 +4,37 @@ A Go CLI (built with [Cobra](https://github.com/spf13/cobra) and [Viper](https:/
 
 ## What Is Currently Feasible
 
-Right now, the CLI focuses on authenticated puzzle input retrieval, solution scaffolding, and standard CLI ergonomics:
+Right now, the CLI streamlines the full puzzle-solving loop inside the repository:
 
+- **Context-Aware Defaults & Config File**
+  - Automatically infers `--year` (`-y`) and `--day` (`-d`) from the current working directory when run inside `solutions/{year}/[day{DD}/...]`, falling back to the current year and December day.
+  - Resolves `session` with precedence **`-s` / `--session` > `AOC_SESSION` env > config file**, checking `$AOC_CONFIG`, `<repo>/.aoc.yaml` (gitignored), `~/.config/aoc/config.yaml`, and `~/.aoc.yaml`:
+    ```yaml
+    session: "<your_session_cookie>"
+    ```
 - **Download Puzzle Inputs (`download` / `dl`)**
-  - Fetches your personal puzzle input from `https://adventofcode.com/{year}/day/{day}/input` using your Advent of Code `session` cookie (`-s` / `--session` or `AOC_SESSION`).
-  - Validates `--year` (`-y`) in `[2015, currentYear]` (defaults to the current year).
-  - Supports **single-day mode** (`-d` / `--day` in `[1, 25]`, defaulting to the current day of the month during December, with `-p` / `--file-path`) and **bulk mode** (`--days` supporting comma-separated days/ranges like `18-25` or `1-10,12-25`, with `-o` / `--output-dir` writing `day{DD}.txt` files and `--delay` defaulting to `500ms` between HTTP requests).
-  - Automatically creates missing parent directories when writing output files.
-  - Skips existing files by default before issuing any HTTP request; pass `--override-existing` to overwrite existing files.
-  - Trims leading/trailing whitespace (`strings.TrimSpace`) and writes the input with `0644` permissions.
-  - Returns an error if validation fails or the server returns a non-`200` HTTP status.
+  - Fetches your personal puzzle input from `https://adventofcode.com/{year}/day/{day}/input`.
+  - When run inside the repository, `-p` / `--file-path` defaults to `solutions/inputs/{year}/day{DD}.txt` and `-o` / `--output-dir` (with `--days`) defaults to `solutions/inputs/{year}/`.
+  - Preserves leading indentation (e.g., ASCII grids/stacks) while trimming trailing `\r`/`\n` newlines, or preserves exact response bytes with `--raw`.
+  - Skips existing files by default unless `--override-existing` is passed, creates missing parent directories, and sleeps `--delay` (default `500ms`) between HTTP requests in bulk mode.
 - **Initialize Solution Folders (`initialize` / `init`)**
-  - Scaffolds per-day solution folders under `solutions/{year}/day{DD}/{language}/` (auto-discovering `solutions/` from any subdirectory inside the repo, or overriding via `-o` / `--output-dir`).
-  - Supports `--year` (`-y`), single `--day` (`-d`), bulk `--days`, and `--language` (`-l`, defaulting to `python`; supports `python`/`py` and `go`/`golang`).
-  - **Python layout**: `day{DD}/python/day{DD}.py`, `day{DD}/python/tests/day{DD}_test.py`, and `day{DD}/python/tests/day{DD}.test.txt`.
-  - **Go layout**: `day{DD}/go/day{DD}.go`, `day{DD}/go/day{DD}_test.go`, and `day{DD}/go/tests/day{DD}.test.txt`.
+  - Scaffolds per-day solution folders under `solutions/{year}/day{DD}/{language}/` (`python` or `go`), with optional `--download` (plus `--delay`) to fetch `day{DD}.txt` into `solutions/inputs/{year}/` in the same step.
   - Skips existing files by default unless `--override-existing` is passed.
 - **Fetch Puzzle Prompts (`prompt` / `p`)**
-  - Fetches `https://adventofcode.com/{year}/day/{day}` (including Part 2 when authenticated via `-s` / `AOC_SESSION` and unlocked) and converts `<article class="day-desc">` to Markdown.
-  - Prints to stdout by default, or saves to `-p` / `--file-path` (single-day) or `-o` / `--output-dir` (`--days`, writing `day{DD}.md` or `day{DD}.html` with `--raw`).
+  - Fetches `https://adventofcode.com/{year}/day/{day}` (including Part 2 when authenticated and unlocked) and converts `<article class="day-desc">` to Markdown.
+  - Prints to stdout by default, writes to `-p` / `-o`, or passes `--save` to write directly into `solutions/inputs/{year}/day{DD}.md` (or `.html` with `--raw`).
   - Supports `--part` (`0` = all unlocked, `1`, `2`), `--raw`, `--override-existing`, and `--delay` (default `500ms`).
   - > **AoC Copying Policy**: Avoid committing saved prompt files to public repositories; either read from stdout or save into a gitignored path / private submodule (such as `solutions/inputs/`).
 - **Submit Answers (`submit` / `sub`)**
   - Posts answers to `https://adventofcode.com/{year}/day/{day}/answer` using `-p` / `--part` (`1` or `2`) and `-a` / `--answer` (or a positional argument).
-  - Parses the response `<article>` message and reports whether the answer was accepted, incorrect (including too high/low hints), rate-limited (with cooldown), or already completed, exiting non-zero unless accepted.
+  - Parses `<article>` feedback (accepted, incorrect with high/low hints, rate-limited, or already completed) and exits non-zero unless accepted.
+  - On accepted **`-p 1`**, automatically renders the newly unlocked **Part 2** Markdown to stdout.
+  - On accepted **`-p 2`** inside the repository, automatically saves the complete Part 1 + Part 2 `day{DD}.md` to `solutions/inputs/{year}/`, commits and pushes the day's files in `solutions/inputs/`, and prompts `[y/N]` before staging, committing (`feat: complete {year} day{DD} challenge`), and pushing `solutions/{year}/day{DD}/` + `solutions/inputs` in the parent repo (`--yes` auto-confirms; `--fetch-prompt=false` / `--git=false` disable the post-submit hooks).
 - **Shell Autocompletion & Help (`completion`, `help`)**
   - Supports generating shell completion scripts for `bash`, `zsh`, `fish`, and `powershell` via Cobra's built-in `completion` command.
 
 ## Current Limitations & Caveats
 
-- **Whitespace Trimming**: `strings.TrimSpace` is applied to downloaded inputs before saving, which removes trailing newlines (and any leading/trailing whitespace if a puzzle input relies on it).
 - **No Retries**: Each non-skipped HTTP request runs once via `http.Client` with a `30s` timeout and `User-Agent: github.com/jimmynguyen/advent-of-code`.
 
 ## Build & Usage
@@ -58,42 +59,27 @@ make all
 ### Running
 
 ```sh
-# Download a specific day's input
-aoc download -s "<your_session_cookie>" -y 2026 -d 2 -p ../solutions/inputs/2026/day02.txt
+# From solutions/2018/: initialize day18 and download its input into solutions/inputs/2018/day18.txt
+aoc init -d 18 --download
 
-# Using the 'dl' alias during December (defaults to current year and day)
-aoc dl -s "<your_session_cookie>" -p ../solutions/inputs/2026/day02.txt
+# From solutions/2018/day18/python/: infer year=2018, day=18 from CWD
+aoc prompt --part 1
 
-# Bulk download a range of days (skips existing files by default)
-aoc download -s "<your_session_cookie>" -y 2018 --days 18-25 -o ../solutions/inputs/2018
+# Submit Part 1 (prints Part 2 to stdout when accepted)
+aoc submit -p 1 12345
 
-# Bulk download using AOC_SESSION and overwrite existing files
-AOC_SESSION="<your_session_cookie>" aoc download -y 2018 --days 1-10,12-25 -o ../solutions/inputs/2018 --override-existing
+# Submit Part 2 (saves full day18.md, commits/pushes inputs submodule, prompts before parent commit/push)
+aoc submit -p 2 67890
 
-# Initialize a Python solution folder (default language is python)
-aoc init -y 2018 -d 18
-
-# Bulk initialize Go solution folders for days 18-25
-aoc init -y 2018 --days 18-25 -l go
-
-# Fetch a puzzle prompt as Markdown to stdout
-aoc prompt -y 2018 -d 18
-
-# Bulk save prompts (including unlocked Part 2) into the private inputs submodule
-AOC_SESSION="<your_session_cookie>" aoc prompt -y 2018 --days 18-25 -o ../solutions/inputs/2018
-
-# Submit an answer (via positional arg or -a/--answer)
-AOC_SESSION="<your_session_cookie>" aoc submit -y 2018 -d 18 -p 1 12345
-AOC_SESSION="<your_session_cookie>" aoc sub -y 2018 -d 18 -p 2 -a 67890
+# Explicit flags still work from any directory
+aoc download -y 2026 -d 2 -p ../solutions/inputs/2026/day02.txt
+aoc prompt -y 2018 --days 1-17 --save
 
 # Or run directly without installing
-go run . download -s "<your_session_cookie>" -y 2018 --days 18-25 -o ../solutions/inputs/2018
+go run . prompt -y 2018 -d 18
 ```
 
 ## What Else Is Feasible to Add
 
-Because the CLI already has Cobra + Viper wired up under `cmd/` and `internal/`, the following extensions are straightforward to support:
-
-- **Config File Support**: Reading defaults (such as `session`) from a local `.aoc.yaml` config file via Viper.
-- **Raw Whitespace Mode**: Optionally preserving raw whitespace (`--raw`) instead of applying `strings.TrimSpace`.
 - **Future Puzzle Guard**: Guarding against requesting unreleased future puzzles before midnight EST.
+- **Submission Caching / Answer Log**: Tracking local submissions to avoid accidentally re-submitting known wrong answers.

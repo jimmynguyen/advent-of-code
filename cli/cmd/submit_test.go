@@ -1,30 +1,20 @@
 package cmd
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/jimmynguyen/advent-of-code/cli/internal/consts"
+	"github.com/jimmynguyen/advent-of-code/cli/internal/prompt"
 	"github.com/jimmynguyen/advent-of-code/cli/internal/submit"
-	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
-
-func newTestSubmitRootCmd(opts submit.Options) *cobra.Command {
-	viper.Reset()
-	root := &cobra.Command{Use: "aoc", SilenceErrors: true, SilenceUsage: true}
-	root.AddCommand(newSubmitWithOptions(opts))
-	root.PersistentFlags().StringP(consts.FlagSessionCookie, "s", "", "session cookie")
-	_ = viper.BindPFlags(root.PersistentFlags())
-	viper.SetEnvPrefix("aoc")
-	viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
-	viper.AutomaticEnv()
-	return root
-}
 
 func TestSubmitCommandValidation(t *testing.T) {
 	tests := []struct {
@@ -61,7 +51,7 @@ func TestSubmitCommandValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			root := newTestSubmitRootCmd(submit.Options{})
+			root := setupTestRootCmd(t, newSubmitWithOptions(submit.Options{}, prompt.Options{}, submit.PublishOptions{}))
 			root.SetArgs(tt.args)
 			err := root.Execute()
 			if err == nil {
@@ -75,6 +65,8 @@ func TestSubmitCommandValidation(t *testing.T) {
 }
 
 func TestSubmitCommandExecution(t *testing.T) {
+	t.Chdir(t.TempDir())
+
 	var lastLevel, lastAnswer string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
@@ -87,11 +79,12 @@ func TestSubmitCommandExecution(t *testing.T) {
 
 	t.Setenv("AOC_SESSION", "env-secret")
 
-	rootPos := newTestSubmitRootCmd(submit.Options{
-		BaseURL:    server.URL,
-		HTTPClient: server.Client(),
-	})
-	rootPos.SetArgs([]string{"sub", "-y", "2018", "-d", "18", "-p", "1", "54321"})
+	rootPos := setupTestRootCmd(t, newSubmitWithOptions(
+		submit.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		prompt.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		submit.PublishOptions{},
+	))
+	rootPos.SetArgs([]string{"sub", "-y", "2018", "-d", "18", "-p", "1", "--fetch-prompt=false", "54321"})
 	if err := rootPos.Execute(); err != nil {
 		t.Fatalf("positional submit failed: %v", err)
 	}
@@ -99,15 +92,147 @@ func TestSubmitCommandExecution(t *testing.T) {
 		t.Fatalf("got level=%q answer=%q", lastLevel, lastAnswer)
 	}
 
-	rootFlag := newTestSubmitRootCmd(submit.Options{
-		BaseURL:    server.URL,
-		HTTPClient: server.Client(),
-	})
+	rootFlag := setupTestRootCmd(t, newSubmitWithOptions(
+		submit.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		prompt.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		submit.PublishOptions{},
+	))
 	rootFlag.SetArgs([]string{"submit", "-y", "2018", "-d", "18", "-p", "2", "-a", "999"})
 	if err := rootFlag.Execute(); err != nil {
 		t.Fatalf("flag submit failed: %v", err)
 	}
 	if lastLevel != "2" || lastAnswer != "999" {
 		t.Fatalf("got level=%q answer=%q", lastLevel, lastAnswer)
+	}
+}
+
+func TestSubmitCommandPart1ShowsPart2AndPart2SavesAndPublishes(t *testing.T) {
+	t.Setenv("GIT_AUTHOR_NAME", "Test User")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "Test User")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
+
+	runGit := func(dir string, args ...string) string {
+		t.Helper()
+		cmdArgs := args
+		if dir != "" {
+			cmdArgs = append([]string{"-C", dir}, args...)
+		}
+		out, err := exec.Command("git", cmdArgs...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s failed: %v\n%s", strings.Join(cmdArgs, " "), err, string(out))
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	tmp := t.TempDir()
+	inputsBare := filepath.Join(tmp, "inputs.git")
+	parentBare := filepath.Join(tmp, "parent.git")
+	runGit("", "init", "--bare", inputsBare)
+	runGit("", "init", "--bare", parentBare)
+
+	inputsSeed := filepath.Join(tmp, "inputs-seed")
+	runGit("", "clone", inputsBare, inputsSeed)
+	runGit(inputsSeed, "checkout", "-b", "main")
+	if err := os.WriteFile(filepath.Join(inputsSeed, "README.md"), []byte("# inputs\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(inputsSeed, "add", "README.md")
+	runGit(inputsSeed, "commit", "-m", "init inputs")
+	runGit(inputsSeed, "push", "-u", "origin", "main")
+
+	parentRepo := filepath.Join(tmp, "parent")
+	runGit("", "clone", parentBare, parentRepo)
+	runGit(parentRepo, "checkout", "-b", "main")
+	if err := os.MkdirAll(filepath.Join(parentRepo, "solutions"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parentRepo, "solutions", "challenge.py"), []byte("# stub\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(parentRepo, "-c", "protocol.file.allow=always", "submodule", "add", inputsBare, "solutions/inputs")
+	runGit(parentRepo, "add", ".")
+	runGit(parentRepo, "commit", "-m", "init parent")
+	runGit(parentRepo, "push", "-u", "origin", "main")
+
+	daySolDir := filepath.Join(parentRepo, "solutions", "2018", "day18", "python")
+	if err := os.MkdirAll(daySolDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(daySolDir, "day18.py"), []byte("print(1)\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(parentRepo, "solutions", "inputs", "2018"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parentRepo, "solutions", "inputs", "2018", "day18.txt"), []byte("grid"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/2018/day/18/answer" {
+			_, _ = w.Write([]byte(`<article><p>That's the right answer!</p></article>`))
+			return
+		}
+		if r.URL.Path == "/2018/day/18" {
+			_, _ = w.Write([]byte(`
+<article class="day-desc"><h2>--- Day 18 ---</h2><p>Part 1 statement.</p></article>
+<article class="day-desc"><h2 id="part2">--- Part Two ---</h2><p>Part 2 statement.</p></article>
+`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+
+	t.Chdir(daySolDir)
+	t.Setenv("AOC_SESSION", "env-secret")
+
+	// Part 1: infers 2018 day 18 from CWD, prints Part 2 statement to stdout.
+	var p1Out bytes.Buffer
+	rootP1 := setupTestRootCmd(t, newSubmitWithOptions(
+		submit.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		prompt.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		submit.PublishOptions{},
+	))
+	rootP1.SetOut(&p1Out)
+	rootP1.SetArgs([]string{"submit", "-p", "1", "111"})
+	if err := rootP1.Execute(); err != nil {
+		t.Fatalf("part 1 submit failed: %v", err)
+	}
+	if !strings.Contains(p1Out.String(), "## --- Part Two ---") || !strings.Contains(p1Out.String(), "Part 2 statement.") {
+		t.Fatalf("expected Part 2 printed on stdout, got:\n%s", p1Out.String())
+	}
+	if _, err := os.Stat(filepath.Join(parentRepo, "solutions", "inputs", "2018", "day18.md")); !os.IsNotExist(err) {
+		t.Fatalf("did not expect day18.md saved after Part 1 submit")
+	}
+
+	// Part 2: saves full day18.md, commits/pushes submodule, and prompts/commits/pushes parent when approved.
+	var p2Out bytes.Buffer
+	rootP2 := setupTestRootCmd(t, newSubmitWithOptions(
+		submit.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		prompt.Options{BaseURL: server.URL, HTTPClient: server.Client()},
+		submit.PublishOptions{},
+	))
+	rootP2.SetIn(strings.NewReader("y\n"))
+	rootP2.SetOut(&p2Out)
+	rootP2.SetArgs([]string{"submit", "-p", "2", "222"})
+	if err := rootP2.Execute(); err != nil {
+		t.Fatalf("part 2 submit failed: %v", err)
+	}
+
+	promptData, err := os.ReadFile(filepath.Join(parentRepo, "solutions", "inputs", "2018", "day18.md"))
+	if err != nil {
+		t.Fatalf("missing saved prompt day18.md: %v", err)
+	}
+	if !strings.Contains(string(promptData), "Part 1 statement.") || !strings.Contains(string(promptData), "Part 2 statement.") {
+		t.Fatalf("saved prompt missing parts:\n%s", string(promptData))
+	}
+
+	if got := runGit(inputsBare, "log", "-1", "--pretty=%s", "main"); got != "feat: add 2018 day18 input and prompt" {
+		t.Fatalf("unexpected inputs bare commit: %q", got)
+	}
+	if got := runGit(parentBare, "log", "-1", "--pretty=%s", "main"); got != "feat: complete 2018 day18 challenge" {
+		t.Fatalf("unexpected parent bare commit: %q", got)
 	}
 }
