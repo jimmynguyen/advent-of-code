@@ -104,6 +104,7 @@ func newPromptWithOptions(baseOpts prompt.Options) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				cmd.SilenceUsage = true
 				return prompt.RunBulk(cmd.Context(), year, daysList, outputDir, opts)
 			}
 
@@ -130,6 +131,7 @@ func newPromptWithOptions(baseOpts prompt.Options) *cobra.Command {
 				filePath = resolvedFile
 			}
 
+			cmd.SilenceUsage = true
 			return prompt.RunDay(cmd.Context(), year, day, filePath, opts)
 		},
 	}

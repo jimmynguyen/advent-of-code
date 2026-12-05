@@ -91,6 +91,7 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 					return errors.Errorf("invalid --delay=%s: must be non-negative", delay)
 				}
 				opts.Delay = delay
+				cmd.SilenceUsage = true
 
 				return download.RunBulk(cmd.Context(), year, daysList, outputDir, opts)
 			}
@@ -115,6 +116,7 @@ func newDownloadWithOptions(baseOpts download.Options) *cobra.Command {
 				filePath = filepath.Join(resolvedDir, fmt.Sprintf("day%02d.txt", day))
 			}
 
+			cmd.SilenceUsage = true
 			return download.RunDay(cmd.Context(), year, day, filePath, opts)
 		},
 	}

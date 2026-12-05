@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 
 	"github.com/fatih/color"
@@ -12,7 +13,7 @@ func main() {
 	ctx := context.Background()
 
 	if err := cmd.New().ExecuteContext(ctx); err != nil {
-		color.Red("Error: %+v", err)
+		fmt.Fprintf(os.Stderr, "%s\n", color.RedString("Error: %v", err))
 		os.Exit(1)
 	}
 }

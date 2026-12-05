@@ -18,7 +18,7 @@ func New() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "aoc",
 		Short:         "Advent of Code CLI",
-		SilenceErrors: false,
+		SilenceErrors: true,
 		SilenceUsage:  false,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			return initViperConfig(cmd)

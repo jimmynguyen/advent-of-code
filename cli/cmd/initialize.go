@@ -98,6 +98,7 @@ func newInitializeWithOptions(baseDownloadOpts download.Options) *cobra.Command 
 				if err != nil {
 					return err
 				}
+				cmd.SilenceUsage = true
 				if err := initialize.RunBulk(year, daysList, opts); err != nil {
 					return err
 				}
@@ -115,6 +116,7 @@ func newInitializeWithOptions(baseDownloadOpts download.Options) *cobra.Command 
 				return err
 			}
 
+			cmd.SilenceUsage = true
 			if err := initialize.RunDay(year, day, opts); err != nil {
 				return err
 			}
