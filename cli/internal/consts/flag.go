@@ -13,4 +13,9 @@ const (
 	FlagPart             = "part"
 	FlagAnswer           = "answer"
 	FlagRaw              = "raw"
+	FlagSave             = "save"
+	FlagDownload         = "download"
+	FlagFetchPrompt      = "fetch-prompt"
+	FlagGit              = "git"
+	FlagYes              = "yes"
 )

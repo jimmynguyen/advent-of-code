@@ -122,7 +122,7 @@ func TestRunDaySkipAndOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed reading output file: %v", err)
 	}
-	if string(got) != "new input data" {
+	if string(got) != "  new input data" {
 		t.Fatalf("unexpected content: %q", string(got))
 	}
 
@@ -145,8 +145,9 @@ func TestRunDaySkipAndOverride(t *testing.T) {
 		t.Fatalf("expected file to remain unchanged, got %q", string(got))
 	}
 
-	// With OverrideExisting=true, the file should be overwritten.
+	// With OverrideExisting=true and Raw=true, trailing newlines are also preserved.
 	opts.OverrideExisting = true
+	opts.Raw = true
 	if err := RunDay(context.Background(), 2018, 18, target, opts); err != nil {
 		t.Fatalf("override RunDay failed: %v", err)
 	}
@@ -157,8 +158,8 @@ func TestRunDaySkipAndOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed reading overridden file: %v", err)
 	}
-	if string(got) != "new input data" {
-		t.Fatalf("expected overwritten content, got %q", string(got))
+	if string(got) != "  new input data\n" {
+		t.Fatalf("expected raw overridden content, got %q", string(got))
 	}
 }
 

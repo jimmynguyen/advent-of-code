@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"text/template"
 
 	"github.com/go-faster/errors"
+	"github.com/jimmynguyen/advent-of-code/cli/internal/workspace"
 )
 
 // Language identifies the target solution language for scaffolding.
@@ -163,19 +163,11 @@ func ParseLanguage(raw string) (Language, error) {
 // ResolveYearDir locates the repository's solutions/ directory by walking upward from startDir
 // for solutions/challenge.py, returning <repoRoot>/solutions/<year>.
 func ResolveYearDir(startDir string, year int) (string, error) {
-	dir := filepath.Clean(startDir)
-	for {
-		marker := filepath.Join(dir, "solutions", "challenge.py")
-		if info, err := os.Stat(marker); err == nil && !info.IsDir() {
-			return filepath.Join(dir, "solutions", strconv.Itoa(year)), nil
-		}
-
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", errors.Errorf("could not locate solutions/challenge.py from %s; pass --output-dir (-o) explicitly", startDir)
-		}
-		dir = parent
+	repoRoot, err := workspace.FindRepoRoot(startDir)
+	if err != nil {
+		return "", errors.Errorf("%s; pass --output-dir (-o) explicitly", err.Error())
 	}
+	return workspace.SolutionYearDir(repoRoot, year), nil
 }
 
 // RunDay scaffolds a solution folder for a single day.

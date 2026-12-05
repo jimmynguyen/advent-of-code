@@ -23,6 +23,7 @@ type Options struct {
 	HTTPClient       *http.Client
 	Delay            time.Duration
 	OverrideExisting bool
+	Raw              bool
 }
 
 // ParseDays parses a comma-separated list of days or inclusive ranges (e.g. "18-25" or "1-10,12-25")
@@ -122,7 +123,11 @@ func downloadDay(
 		return false, errors.Wrapf(err, "failed to create parent directory: filePath=%s", filePath)
 	}
 
-	err = os.WriteFile(filePath, []byte(strings.TrimSpace(string(body))), 0644)
+	content := strings.TrimRight(string(body), "\r\n")
+	if opts.Raw {
+		content = string(body)
+	}
+	err = os.WriteFile(filePath, []byte(content), 0644)
 	if err != nil {
 		return false, errors.Wrapf(err, "failed to write response body to file: filePath=%s", filePath)
 	}
